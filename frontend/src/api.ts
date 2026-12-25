@@ -155,13 +155,14 @@ export async function streamGenieChat(
   onEvent: (event: SseEvent) => void,
   signal?: AbortSignal
 ): Promise<void> {
+  const validMessages = messages.filter((m) => m.content.trim().length > 0);
   const res = await fetch(`${API_BASE}/api/agent/chat`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ messages }),
+    body: JSON.stringify({ messages: validMessages }),
     signal,
   });
 

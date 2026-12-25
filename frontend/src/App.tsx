@@ -79,10 +79,11 @@ export function App() {
   }
 
   async function handleSendChat(text: string) {
-    if (!token || streaming) return;
+    const trimmed = text.trim();
+    if (!token || streaming || !trimmed) return;
     setGlobalError(null);
 
-    const userTurn: ChatTurn = { id: makeId(), role: "user", content: text };
+    const userTurn: ChatTurn = { id: makeId(), role: "user", content: trimmed };
     const assistantId = makeId();
     const assistantTurn: ChatTurn = {
       id: assistantId,
@@ -91,10 +92,12 @@ export function App() {
       tools: [],
     };
 
-    const nextHistory = [...turns, userTurn].map((t) => ({
-      role: t.role,
-      content: t.content,
-    }));
+    const nextHistory = [...turns, userTurn]
+      .filter((t) => t.content.trim().length > 0)
+      .map((t) => ({
+        role: t.role,
+        content: t.content,
+      }));
 
     setTurns((prev) => [...prev, userTurn, assistantTurn]);
     setStreaming(true);

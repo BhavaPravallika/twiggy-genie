@@ -634,3 +634,31 @@ async def test_max_tool_rounds_still_synthesizes_final_response(
     text = "".join(e["text"] for e in events if e["type"] == "token")
     assert "summary of your vegetarian options" in text
     assert events[-1]["type"] == "done"
+
+
+def test_agent_chat_rejects_empty_message_content(
+    client: TestClient,
+    db_session: Session,
+    created_user_emails: list[str],
+) -> None:
+    """Backend validation still rejects empty messages with HTTP 422."""
+    token = _issue_eval_token(client, db_session, created_user_emails)
+
+    resp = client.post(
+        "/api/agent/chat",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "messages": [
+                {"role": "user", "content": "Hello"},
+                {"role": "assistant", "content": ""},
+                {"role": "user", "content": "Find veg food"},
+            ]
+        },
+    )
+    assert resp.status_code == 422
+    detail = resp.json()["detail"]
+    assert any(
+        err.get("loc") == ["body", "messages", 1, "content"]
+        and "at least 1 character" in err.get("msg", "")
+        for err in detail
+    )
