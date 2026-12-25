@@ -1,8 +1,9 @@
-"""Tests verifying Vercel serverless deployment entrypoint and configuration."""
+"""Tests verifying Vercel FastAPI deployment configuration."""
 
 from __future__ import annotations
 
 import json
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -15,22 +16,34 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 def test_vercel_files_exist_and_are_valid() -> None:
     req_file = REPO_ROOT / "requirements.txt"
     assert req_file.exists()
-    assert "-r backend/requirements.txt" in req_file.read_text(encoding="utf-8")
+    requirements = req_file.read_text(encoding="utf-8")
+
+    for package in (
+        "fastapi",
+        "uvicorn",
+        "sqlalchemy",
+        "psycopg",
+        "mcp",
+        "google-genai",
+    ):
+        assert package in requirements
 
     vercel_file = REPO_ROOT / "vercel.json"
     assert vercel_file.exists()
     config = json.loads(vercel_file.read_text(encoding="utf-8"))
-    assert "rewrites" in config
-    assert config["rewrites"][0]["destination"] == "/api/index"
-    assert config["functions"]["api/index.py"]["maxDuration"] == 300
+    assert config["functions"]["backend/main.py"]["maxDuration"] == 300
+    assert "rewrites" not in config
+
+    pyproject_file = REPO_ROOT / "pyproject.toml"
+    assert pyproject_file.exists()
+    pyproject = tomllib.loads(pyproject_file.read_text(encoding="utf-8"))
+    assert pyproject["tool"]["vercel"]["entrypoint"] == "backend.main:app"
 
 
 def test_vercel_entrypoint_exports_existing_fastapi_app() -> None:
-    from api.index import app as vercel_app
-    from backend.main import app as backend_app
+    from backend.main import app
 
-    assert vercel_app is backend_app
-    paths = set(vercel_app.openapi()["paths"].keys())
+    paths = set(app.openapi()["paths"].keys())
     for required_path in (
         "/health",
         "/api/restaurants",
