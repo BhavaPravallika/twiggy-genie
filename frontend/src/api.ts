@@ -64,6 +64,12 @@ export function login(payload: {
   });
 }
 
+export function logout(
+  token: string
+): Promise<{ status: string; message: string }> {
+  return requestJson("/api/auth/logout", { method: "POST" }, token);
+}
+
 export function getProfile(token: string): Promise<UserProfile> {
   return requestJson("/api/profile", { method: "GET" }, token);
 }

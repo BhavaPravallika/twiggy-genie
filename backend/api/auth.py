@@ -5,13 +5,16 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.auth import (
     generate_token,
+    get_current_user,
     hash_password,
     issue_auth_token,
+    revoke_auth_token,
     verify_password,
 )
 from backend.database import get_db
@@ -20,12 +23,14 @@ from backend.schemas import (
     EvalTokenRequest,
     EvalTokenResponse,
     LoginRequest,
+    LogoutResponse,
     SignupRequest,
     TokenResponse,
 )
 
 auth_router = APIRouter(prefix="/api/auth", tags=["auth"])
 eval_router = APIRouter(prefix="/api/eval", tags=["eval"])
+_bearer_scheme = HTTPBearer(auto_error=False)
 
 
 @auth_router.post(
@@ -70,6 +75,25 @@ def signup(payload: SignupRequest, db: Session = Depends(get_db)) -> TokenRespon
     return TokenResponse(token=token, token_type="bearer", user_id=user.id)
 
 
+@auth_router.post("/logout", response_model=LogoutResponse)
+def logout(
+    _current_user: User = Depends(get_current_user),
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+    db: Session = Depends(get_db),
+) -> LogoutResponse:
+    """Revoke only the current session's Bearer token."""
+    if credentials is None or not credentials.credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing or invalid Bearer authentication token.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    revoke_auth_token(db, credentials.credentials)
+    db.commit()
+    return LogoutResponse(status="ok", message="Logged out successfully.")
+
+
 @auth_router.post("/login", response_model=TokenResponse)
 def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
     """Authenticate an existing user and return a fresh Bearer token."""
@@ -91,6 +115,25 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse
     db.commit()
 
     return TokenResponse(token=token, token_type="bearer", user_id=user.id)
+
+
+@auth_router.post("/logout", response_model=LogoutResponse)
+def logout(
+    _current_user: User = Depends(get_current_user),
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+    db: Session = Depends(get_db),
+) -> LogoutResponse:
+    """Revoke only the current session's Bearer token."""
+    if credentials is None or not credentials.credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing or invalid Bearer authentication token.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    revoke_auth_token(db, credentials.credentials)
+    db.commit()
+    return LogoutResponse(status="ok", message="Logged out successfully.")
 
 
 @eval_router.post("/token", response_model=EvalTokenResponse)

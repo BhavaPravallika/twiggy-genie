@@ -9,6 +9,7 @@ import {
   getRestaurantMenu,
   listOrders,
   listRestaurants,
+  logout,
   placeOrder,
   previewOrder,
   removeCartItem,
@@ -132,18 +133,32 @@ export function App() {
     }
   }, [token, profile?.city, loadRestaurants]);
 
-  function handleLogout() {
-    setToken(null);
-    setProfile(null);
-    setCart(null);
-    setOrders([]);
-    setRestaurants([]);
-    setSelectedMenu(null);
-    setTurns([]);
-    setPreview(null);
-    setGlobalError(null);
-    setActiveView("discover");
-    setMobileCartOpen(false);
+  async function handleLogout() {
+    const activeToken = token;
+    try {
+      if (activeToken) {
+        await logout(activeToken);
+      }
+    } catch (err) {
+      pushToast(
+        "error",
+        err instanceof Error
+          ? `Server logout failed (${err.message}); local session cleared.`
+          : "Server logout failed; local session cleared."
+      );
+    } finally {
+      setToken(null);
+      setProfile(null);
+      setCart(null);
+      setOrders([]);
+      setRestaurants([]);
+      setSelectedMenu(null);
+      setTurns([]);
+      setPreview(null);
+      setGlobalError(null);
+      setActiveView("discover");
+      setMobileCartOpen(false);
+    }
   }
 
   async function handleSelectRestaurant(restaurant: Restaurant) {

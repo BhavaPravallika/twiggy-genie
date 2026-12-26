@@ -205,6 +205,55 @@ async def test_mcp_rejects_missing_and_invalid_bearer_tokens() -> None:
 
 
 @pytest.mark.anyio
+async def test_mcp_rejects_revoked_bearer_token(
+    client: TestClient,
+    db_session: Session,
+    created_user_emails: list[str],
+) -> None:
+    """Revoked token after POST /api/auth/logout cannot initialize or use /mcp."""
+    token = _issue_eval_token(client, db_session, created_user_emails)
+
+    # Confirm token works with real MCP client before logout
+    async with _open_mcp_session(token) as session:
+        tools_result = await session.list_tools()
+        assert len(tools_result.tools) == 8
+
+    # Revoke token via logout endpoint
+    logout_resp = client.post(
+        "/api/auth/logout",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert logout_resp.status_code == 200
+
+    # Confirm /mcp now rejects the revoked token with 401
+    test_app = create_app()
+    async with test_app.router.lifespan_context(test_app):
+        transport = httpx.ASGITransport(app=test_app)
+        init_payload = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-03-26",
+                "capabilities": {},
+                "clientInfo": {"name": "pytest", "version": "1.0"},
+            },
+        }
+        headers = {
+            "Accept": "application/json, text/event-stream",
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {token}",
+        }
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1:8000"
+        ) as http_client:
+            revoked_resp = await http_client.post(
+                "/mcp", json=init_payload, headers=headers
+            )
+            assert revoked_resp.status_code == 401
+
+
+@pytest.mark.anyio
 async def test_mcp_initialize_and_list_eight_tools(
     client: TestClient,
     db_session: Session,

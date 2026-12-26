@@ -142,6 +142,13 @@ class TokenResponse(BaseModel):
     user_id: uuid.UUID
 
 
+class LogoutResponse(BaseModel):
+    """Response payload for POST /api/auth/logout."""
+
+    status: str
+    message: str
+
+
 class EvalTokenRequest(BaseModel):
     """Evaluation harness token request contract."""
 

@@ -185,6 +185,82 @@ def test_signup_login_and_invalid_credentials(
     assert login_bad.status_code == 401
 
 
+def test_logout_revokes_only_current_token_and_rejects_unauthenticated(
+    client: TestClient,
+    db_session: Session,
+    created_user_emails: list[str],
+) -> None:
+    # Unauthenticated logout is rejected
+    assert client.post("/api/auth/logout").status_code == 401
+    assert (
+        client.post(
+            "/api/auth/logout",
+            headers={"Authorization": "Bearer invalid-token"},
+        ).status_code
+        == 401
+    )
+
+    email = f"logout-{uuid.uuid4().hex[:8]}@example.com"
+    created_user_emails.append(email)
+
+    signup = client.post(
+        "/api/auth/signup",
+        json={"email": email, "password": "StrongPassword123", "diet": "veg"},
+    )
+    assert signup.status_code == 201
+    token1 = signup.json()["token"]
+
+    login2 = client.post(
+        "/api/auth/login",
+        json={"email": email, "password": "StrongPassword123"},
+    )
+    assert login2.status_code == 200
+    token2 = login2.json()["token"]
+    assert token1 != token2
+
+    # Logout using token1
+    logout_resp = client.post(
+        "/api/auth/logout",
+        headers={"Authorization": f"Bearer {token1}"},
+    )
+    assert logout_resp.status_code == 200
+    assert logout_resp.json()["status"] == "ok"
+    assert token1 not in logout_resp.text
+    assert hash_token(token1) not in logout_resp.text
+
+    # Verify DB row has revoked_at set on token1 only
+    row1 = db_session.scalar(
+        select(AuthToken).where(AuthToken.token_hash == hash_token(token1))
+    )
+    row2 = db_session.scalar(
+        select(AuthToken).where(AuthToken.token_hash == hash_token(token2))
+    )
+    assert row1 is not None and row1.revoked_at is not None
+    assert row2 is not None and row2.revoked_at is None
+
+    # Revoked token1 returns 401 on protected REST endpoints
+    assert (
+        client.get(
+            "/api/profile", headers={"Authorization": f"Bearer {token1}"}
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            "/api/auth/logout", headers={"Authorization": f"Bearer {token1}"}
+        ).status_code
+        == 401
+    )
+
+    # Other valid session token2 remains valid
+    assert (
+        client.get(
+            "/api/profile", headers={"Authorization": f"Bearer {token2}"}
+        ).status_code
+        == 200
+    )
+
+
 def test_bearer_token_authentication_and_profile_update(
     client: TestClient,
     db_session: Session,

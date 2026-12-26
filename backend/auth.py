@@ -91,6 +91,15 @@ def issue_auth_token(
     return raw_token
 
 
+def revoke_auth_token(db: Session, raw_token: str) -> None:
+    """Revoke only the exact Bearer token identified by its SHA-256 hash."""
+    token_row = db.scalar(
+        select(AuthToken).where(AuthToken.token_hash == hash_token(raw_token))
+    )
+    if token_row is not None and token_row.revoked_at is None:
+        token_row.revoked_at = datetime.now(timezone.utc)
+
+
 def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
     db: Session = Depends(get_db),
