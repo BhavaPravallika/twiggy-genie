@@ -74,26 +74,6 @@ def signup(payload: SignupRequest, db: Session = Depends(get_db)) -> TokenRespon
 
     return TokenResponse(token=token, token_type="bearer", user_id=user.id)
 
-
-@auth_router.post("/logout", response_model=LogoutResponse)
-def logout(
-    _current_user: User = Depends(get_current_user),
-    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
-    db: Session = Depends(get_db),
-) -> LogoutResponse:
-    """Revoke only the current session's Bearer token."""
-    if credentials is None or not credentials.credentials:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Missing or invalid Bearer authentication token.",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    revoke_auth_token(db, credentials.credentials)
-    db.commit()
-    return LogoutResponse(status="ok", message="Logged out successfully.")
-
-
 @auth_router.post("/login", response_model=TokenResponse)
 def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
     """Authenticate an existing user and return a fresh Bearer token."""

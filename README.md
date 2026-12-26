@@ -7,7 +7,7 @@ AI-powered food ordering platform built with **React + Vite + TypeScript**, **Fa
 ## Technology Stack
 
 - **Frontend:** React 19, Vite, TypeScript
-- **Backend:** Python 3.13, FastAPI, Uvicorn
+- **Backend:** Python 3.12, FastAPI, Uvicorn
 - **Database:** Supabase PostgreSQL + SQLAlchemy 2.0 + `psycopg`
 - **MCP Server:** Official Python MCP SDK (`FastMCP`, Streamable HTTP at `/mcp`)
 - **AI Agent:** Google Gemini (`google-genai` SDK) connected to `/mcp` via the official MCP Python client
@@ -68,7 +68,7 @@ Copy `.env.example` to `.env` in the project root and configure:
 ### 1. Backend Setup
 
 ```powershell
-# Activate virtual environment (Python 3.13)
+# Activate virtual environment (Python 3.12)
 .\.venv\Scripts\Activate.ps1
 
 # Install dependencies
