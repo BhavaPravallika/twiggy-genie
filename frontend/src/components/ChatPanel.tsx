@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { ChatTurn } from "../types";
+import type { ChatTurn, ToolActivity } from "../types";
+import { IconSend, IconShield, IconSparkles } from "./Icons";
 
 interface ChatPanelProps {
   turns: ChatTurn[];
   streaming: boolean;
+  city?: string | null;
+  diet?: string | null;
   onSend: (text: string) => void;
   onClear: () => void;
 }
@@ -15,9 +18,60 @@ const STARTER_PROMPTS = [
   "Preview my order",
 ];
 
+function ToolTraceCard({ tool }: { tool: ToolActivity }) {
+  const [expanded, setExpanded] = useState(false);
+  const hasPayload = Boolean(
+    (tool.args && Object.keys(tool.args).length > 0) || tool.data
+  );
+
+  return (
+    <div className={`tool-trace-card ${tool.status}`}>
+      <div className="tool-trace-head">
+        <span className="tool-trace-name">
+          {tool.status === "running" && <span className="pulse-dot" />}
+          {tool.tool}
+        </span>
+        <div className="tool-trace-right">
+          <span className={`tool-badge ${tool.status}`}>
+            {tool.status === "running"
+              ? "Running"
+              : tool.status === "success"
+              ? "Verified"
+              : "Blocked"}
+          </span>
+          {hasPayload && (
+            <button
+              type="button"
+              className="trace-toggle"
+              onClick={() => setExpanded((prev) => !prev)}
+            >
+              {expanded ? "Hide" : "Details"}
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="tool-trace-summary">{tool.summary ?? tool.label}</div>
+      {expanded && hasPayload && (
+        <pre className="tool-trace-json">
+          {JSON.stringify(
+            {
+              ...(tool.args ? { args: tool.args } : {}),
+              ...(tool.data ? { result: tool.data } : {}),
+            },
+            null,
+            2
+          )}
+        </pre>
+      )}
+    </div>
+  );
+}
+
 export function ChatPanel({
   turns,
   streaming,
+  city,
+  diet,
   onSend,
   onClear,
 }: ChatPanelProps) {
@@ -37,13 +91,20 @@ export function ChatPanel({
   }
 
   return (
-    <section className="panel chat-panel">
-      <div className="panel-header">
-        <div>
-          <h2>Genie Assistant</h2>
-          <span className="muted">
-            Powered by Gemini + authenticated MCP tools
-          </span>
+    <section className="chat-shell">
+      <div className="chat-topbar">
+        <div className="chat-identity">
+          <div className="genie-avatar" aria-hidden="true">
+            <IconSparkles size={19} />
+          </div>
+          <div>
+            <h2>Genie AI Concierge</h2>
+            <span className="muted-inline">
+              <IconShield size={12} /> Powered by Gemini + authenticated MCP tools
+              {city ? ` · ${city}` : ""}
+              {diet ? ` · ${diet}` : ""}
+            </span>
+          </div>
         </div>
         <button
           type="button"
@@ -57,21 +118,27 @@ export function ChatPanel({
 
       <div className="chat-history">
         {turns.length === 0 && (
-          <div className="empty-chat">
+          <div className="chat-welcome">
+            <div className="welcome-badge">
+              <IconSparkles size={26} />
+            </div>
+            <h3>What are you craving today?</h3>
             <p>
-              Ask Genie to search restaurants, inspect menus, manage your cart,
-              or preview an order.
+              Tell Genie your mood, budget, spice preference, or allergies. It
+              searches real menus and verifies every dish against your profile
+              before adding to cart.
             </p>
-            <div className="starter-row">
+            <div className="starter-grid">
               {STARTER_PROMPTS.map((prompt) => (
                 <button
                   key={prompt}
                   type="button"
-                  className="chip"
+                  className="starter-card"
                   disabled={streaming}
                   onClick={() => onSend(prompt)}
                 >
-                  {prompt}
+                  <IconSparkles size={14} />
+                  <span>{prompt}</span>
                 </button>
               ))}
             </div>
@@ -80,28 +147,14 @@ export function ChatPanel({
 
         {turns.map((turn) => (
           <div key={turn.id} className={`chat-turn ${turn.role}`}>
-            <div className="turn-role">
-              {turn.role === "user" ? "You" : "Genie"}
+            <div className="turn-meta">
+              {turn.role === "user" ? "You" : "Genie AI"}
             </div>
 
             {turn.tools && turn.tools.length > 0 && (
-              <div className="tool-list">
+              <div className="tool-trace-list">
                 {turn.tools.map((tool) => (
-                  <div key={tool.id} className={`tool-card ${tool.status}`}>
-                    <div className="tool-card-head">
-                      <span className="tool-name">{tool.tool}</span>
-                      <span className={`tool-badge ${tool.status}`}>
-                        {tool.status === "running"
-                          ? "Running"
-                          : tool.status === "success"
-                          ? "Done"
-                          : "Blocked"}
-                      </span>
-                    </div>
-                    <div className="tool-summary">
-                      {tool.summary ?? tool.label}
-                    </div>
-                  </div>
+                  <ToolTraceCard key={tool.id} tool={tool} />
                 ))}
               </div>
             )}
@@ -111,7 +164,11 @@ export function ChatPanel({
             {(turn.content || (turn.role === "assistant" && streaming)) && (
               <div className="turn-bubble">
                 {turn.content || (
-                  <span className="typing">Genie is thinking...</span>
+                  <span className="typing-dots" aria-label="Genie is thinking">
+                    <span />
+                    <span />
+                    <span />
+                  </span>
                 )}
               </div>
             )}
@@ -120,20 +177,21 @@ export function ChatPanel({
         <div ref={endRef} />
       </div>
 
-      <form onSubmit={handleSubmit} className="chat-input-bar">
+      <form onSubmit={handleSubmit} className="chat-composer">
         <input
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask Genie (e.g., Find spicy veg dishes under 300)..."
+          placeholder="Ask Genie (e.g., Find spicy veg dishes under ₹300)..."
           disabled={streaming}
         />
         <button
           type="submit"
-          className="btn primary"
+          className="btn primary send-btn"
           disabled={streaming || !input.trim()}
         >
-          {streaming ? "Streaming..." : "Send"}
+          <IconSend size={16} />
+          <span>{streaming ? "Thinking" : "Send"}</span>
         </button>
       </form>
     </section>

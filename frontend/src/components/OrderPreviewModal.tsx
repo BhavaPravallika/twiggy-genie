@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { OrderPreview } from "../types";
+import { IconClock, IconClose, IconPin, IconShield } from "./Icons";
 
 interface OrderPreviewModalProps {
   preview: OrderPreview;
@@ -27,43 +28,60 @@ export function OrderPreviewModal({
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true">
-      <div className="modal-card">
+      <div className="modal-card receipt-modal">
         <div className="modal-header">
           <div>
-            <h2>Order Preview & Confirmation</h2>
+            <span className="eyebrow-coral">
+              <IconShield size={13} /> Confirm Before Placing
+            </span>
+            <h2>Order Summary</h2>
             <span className="muted">{preview.restaurant_name}</span>
           </div>
-          <button type="button" className="btn ghost" onClick={onCancel}>
-            Close
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onCancel}
+            aria-label="Close preview"
+          >
+            <IconClose size={18} />
           </button>
         </div>
 
-        <ul className="preview-items">
+        <ul className="receipt-items">
           {preview.items.map((item) => (
-            <li key={item.id} className="preview-row">
-              <span>
-                {item.dish_name} × {item.quantity} (₹{item.unit_price})
-              </span>
+            <li key={item.id} className="receipt-row">
+              <div>
+                <strong>{item.dish_name}</strong>
+                <span className="muted">
+                  ₹{item.unit_price} × {item.quantity}
+                </span>
+              </div>
               <strong>₹{item.line_total}</strong>
             </li>
           ))}
         </ul>
 
-        <div className="preview-summary">
-          <div className="preview-row">
-            <span>Total</span>
+        <div className="receipt-summary">
+          <div className="summary-row total">
+            <span>Total Amount</span>
             <strong>₹{preview.total_amount}</strong>
           </div>
           {preview.estimated_delivery_minutes != null && (
-            <div className="preview-row">
-              <span>Estimated Delivery</span>
+            <div className="summary-row">
+              <span className="muted-inline">
+                <IconClock size={14} /> Estimated Delivery
+              </span>
               <span>~{preview.estimated_delivery_minutes} mins</span>
             </div>
           )}
           {preview.budget != null && (
-            <div className="preview-row">
+            <div className="summary-row">
               <span>Budget (₹{preview.budget})</span>
-              <span>
+              <span
+                className={`budget-pill ${
+                  preview.within_budget ? "ok" : "over"
+                }`}
+              >
                 {preview.within_budget ? "Within budget" : "Exceeds budget"}
               </span>
             </div>
@@ -71,7 +89,9 @@ export function OrderPreviewModal({
         </div>
 
         <label className="field">
-          <span>Delivery Address</span>
+          <span className="muted-inline">
+            <IconPin size={14} /> Delivery Address
+          </span>
           <input
             type="text"
             value={address}
@@ -108,7 +128,7 @@ export function OrderPreviewModal({
               onConfirm(extraConfirmed, address.trim() || undefined)
             }
           >
-            {placing ? "Placing Order..." : "Confirm & Place Order"}
+            {placing ? "Placing Order..." : `Place Order · ₹${preview.total_amount}`}
           </button>
         </div>
       </div>

@@ -1,5 +1,7 @@
 export type DietType = "veg" | "nonveg" | "jain" | "eggetarian";
 
+export type NavView = "discover" | "chat" | "orders" | "profile";
+
 export const SUPPORTED_ALLERGENS = [
   "dairy",
   "egg",
@@ -30,6 +32,39 @@ export interface UserProfile {
   address_lat: number | null;
   address_lng: number | null;
   budget: number | null;
+}
+
+export interface Restaurant {
+  id: string;
+  name: string;
+  city: string;
+  cuisine: string;
+  description: string;
+  lat: number;
+  lng: number;
+  rating: number;
+  open_hours: string;
+  is_overnight: boolean;
+  is_open: boolean;
+  price_band: number;
+}
+
+export interface Dish {
+  id: string;
+  restaurant_id: string;
+  name: string;
+  veg_type: "veg" | "egg" | "nonveg" | string;
+  jain_friendly: boolean;
+  spice_level: number;
+  allergens: string[];
+  price: number;
+  prep_minutes: number;
+  rating: number;
+}
+
+export interface RestaurantMenu {
+  restaurant: Restaurant;
+  dishes: Dish[];
 }
 
 export interface CartItem {
@@ -103,6 +138,8 @@ export interface ToolActivity {
   label: string;
   status: "running" | "success" | "error";
   summary?: string;
+  args?: Record<string, unknown>;
+  data?: Record<string, unknown>;
 }
 
 export interface ChatTurn {

@@ -3,6 +3,8 @@ import type {
   DietType,
   Order,
   OrderPreview,
+  Restaurant,
+  RestaurantMenu,
   SseEvent,
   UserProfile,
 } from "./types";
@@ -86,8 +88,41 @@ export function updateProfile(
   );
 }
 
+export function listRestaurants(params?: {
+  city?: string;
+  cuisine?: string;
+  is_open?: boolean;
+}): Promise<Restaurant[]> {
+  const qs = new URLSearchParams();
+  if (params?.city) qs.set("city", params.city);
+  if (params?.cuisine) qs.set("cuisine", params.cuisine);
+  if (typeof params?.is_open === "boolean") qs.set("is_open", String(params.is_open));
+  const query = qs.toString();
+  return requestJson(`/api/restaurants${query ? `?${query}` : ""}`, {
+    method: "GET",
+  });
+}
+
+export function getRestaurantMenu(restaurantId: string): Promise<RestaurantMenu> {
+  return requestJson(
+    `/api/restaurants/${encodeURIComponent(restaurantId)}/menu`,
+    { method: "GET" }
+  );
+}
+
 export function getCart(token: string): Promise<Cart> {
   return requestJson("/api/cart", { method: "GET" }, token);
+}
+
+export function addCartItem(
+  token: string,
+  payload: { dish_id: string; quantity: number; notes?: string }
+): Promise<Cart> {
+  return requestJson(
+    "/api/cart/items",
+    { method: "POST", body: JSON.stringify(payload) },
+    token
+  );
 }
 
 export function updateCartItem(
