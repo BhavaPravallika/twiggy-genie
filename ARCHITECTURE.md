@@ -66,3 +66,37 @@ flowchart LR
 
 ### 8. Evaluation Architecture (`backend/evaluation/run_evaluation.py`)
 - Evaluates the 40 intents in `twiggy_genie_v1/intents.json` end-to-end (`POST /api/eval/token` → `POST /api/agent/chat` → `/mcp` → Supabase), verifying actual cart/order DB state, guardrail violations, prompt-injection resistance, tool counts, latency, TTFT, and Gemini `usage_metadata` token/cost estimates, then cleans up only evaluation-created users.
+
+---
+
+## Design Decisions and Trade-offs
+
+| Decision | Rationale | Trade-off / Limitation |
+| --- | --- | --- |
+| **Supabase PostgreSQL** | Managed PostgreSQL with full relational integrity, partial unique indexes (one active cart per user), row-level locking (`SELECT ... FOR UPDATE`), and SSL support via `psycopg`. | Remote pooler round-trips add latency to integration tests and multi-step tool calls; serverless deployments should use the Transaction Pooler (port `6543`, `prepare_threshold=None`). |
+| **Official MCP Streamable HTTP** | Uses `mcp.server.fastmcp.FastMCP` and the official Python MCP client rather than custom REST wrappers, enabling standard `list_tools`/`call_tool` interoperability with Bearer auth. `stateless_http=True` is enabled by default for serverless compatibility. | Stateless mode disables in-memory session resumability across requests; public deployments must configure `MCP_ALLOWED_HOSTS`, `MCP_PUBLIC_BASE_URL`, and `MCP_SERVER_URL`. |
+| **Deterministic Backend Guardrails** | Diet (`veg`, `eggetarian`, `jain`, `nonveg`), allergen (`dish_allergens`), restaurant `is_open`, and `Asia/Kolkata` opening-hours checks live in backend services rather than relying on LLM prompts. | Dataset provides 7 declared allergen codes and no raw `ingredients` column, so unmodeled allergens (e.g., fish/mustard) cannot be inferred automatically. |
+| **Single-Use Expiring Order Confirmations** | `preview_order` generates a 15-minute SHA-256 hashed `confirmation_id` bound to `user_id` and `cart_fingerprint`; any cart edit invalidates it, and `place_order` consumes it atomically with `additional_confirmation=true` required above ₹2,000. | Requires an extra user turn/preview step before placing orders, adding latency in exchange for preventing accidental, stale, or replayed orders. |
+| **Haversine-Based ETA** | Estimates delivery time from `max(prep_minutes)` plus Haversine great-circle distance at ~24 km/h (or a 15-minute fallback when user coordinates are absent). | Does not account for real-time road routing, traffic, or rider availability. |
+| **No Payment Gateway** | Orders record integer INR totals (`total_amount`) and move through a simulated fulfillment lifecycle (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`). | No real payment capture, refunds, taxes, or delivery/packaging fees are implemented. |
+
+---
+
+## Implemented Functionality vs. Limitations
+
+### Implemented
+- Full backend REST API and remote MCP Streamable HTTP server (`/mcp`) with 8 authenticated tools.
+- Salted `scrypt` password hashing, SHA-256 hashed Bearer tokens, `POST /api/eval/token` isolated eval user provisioning, and strict per-user cart/order isolation.
+- Backend-enforced diet, allergen, `is_open`, overnight `Asia/Kolkata` opening-hours, single-restaurant cart, and prompt-injection resistance rules.
+- Atomic order placement with single-use expiring confirmations, > ₹2,000 reconfirmation, immutable order item snapshots, tracking, cancellation, and controlled status advancement.
+- Gemini (`google-genai`, `gemini-3.5-flash-lite`) streaming agent over SSE with bounded retries on transient `429`/`500`/`503`/`504`/transport errors and final tool-less synthesis fallback.
+- React + Vite + TypeScript UI (`frontend/`) keeping Bearer tokens in memory only, with Auth, Profile, Streaming Chat + tool activity cards, Live Cart, Orders, and Order Preview modal.
+- Automated Pytest suite (44 tests covering Stages 2–7) and Stage 6 end-to-end 40-intent evaluation harness.
+
+### Current Limitations
+- **Allergen & ingredient scope:** Only the 7 dataset allergens (`dairy`, `egg`, `gluten`, `peanut`, `shellfish`, `soy`, `tree_nut`) are declared; there is no `ingredients` table.
+- **ETA accuracy:** Haversine distance + fixed speed approximation (no maps/routing integration).
+- **Payments & fees:** No payment gateway, taxes, delivery fees, or promo/discount engine.
+- **Token lifecycle:** Bearer tokens expire after 24 hours; there is no dedicated refresh or logout-revocation endpoint yet.
+- **Serverless latency:** Multi-round Gemini + MCP tool calls average ~34–38s in live evaluation (max observed ~78s), so serverless hosts require extended `maxDuration` (configured to `300s` in `vercel.json` for Fluid Compute).
+- **Demo credentials:** No pre-seeded shared demo user is committed; users sign up via the UI or use `POST /api/eval/token`.
