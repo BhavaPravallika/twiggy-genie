@@ -8,6 +8,7 @@ import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from google import genai
@@ -204,15 +205,21 @@ async def open_user_mcp_session(
     headers = {"Authorization": f"Bearer {bearer_token}"}
 
     if asgi_app is not None:
+        parsed = urlsplit(target_url)
+        base_url = (
+            f"{parsed.scheme}://{parsed.netloc}"
+            if parsed.scheme and parsed.netloc
+            else target_url
+        )
         transport = httpx.ASGITransport(app=asgi_app)
         async with httpx.AsyncClient(
             transport=transport,
-            base_url="http://127.0.0.1:8000",
+            base_url=base_url,
             headers=headers,
             timeout=30.0,
         ) as http_client:
             async with streamable_http_client(
-                "http://127.0.0.1:8000/mcp",
+                target_url,
                 http_client=http_client,
             ) as (read_stream, write_stream, _):
                 async with ClientSession(read_stream, write_stream) as session:

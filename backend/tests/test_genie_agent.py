@@ -662,3 +662,49 @@ def test_agent_chat_rejects_empty_message_content(
         and "at least 1 character" in err.get("msg", "")
         for err in detail
     )
+
+
+@pytest.mark.anyio
+async def test_open_user_mcp_session_asgi_branch_uses_configured_mcp_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ASGI branch must send requests to the configured MCP_SERVER_URL host, not hardcoded localhost."""
+    from contextlib import asynccontextmanager
+
+    configured_url = "https://twiggy-genie.vercel.app/mcp"
+    monkeypatch.setenv("MCP_SERVER_URL", configured_url)
+
+    captured: dict[str, Any] = {}
+
+    @asynccontextmanager
+    async def _fake_streamable_http_client(url: str, *, http_client: Any):
+        captured["url"] = url
+        captured["base_url"] = str(http_client.base_url)
+        captured["auth"] = http_client.headers.get("Authorization")
+        yield object(), object(), lambda: None
+
+    class _FakeSession:
+        def __init__(self, _r: Any, _w: Any) -> None:
+            pass
+
+        async def __aenter__(self) -> _FakeSession:
+            return self
+
+        async def __aexit__(self, *_args: Any) -> None:
+            return None
+
+        async def initialize(self) -> None:
+            captured["initialized"] = True
+
+    monkeypatch.setattr(
+        agent_service, "streamable_http_client", _fake_streamable_http_client
+    )
+    monkeypatch.setattr(agent_service, "ClientSession", _FakeSession)
+
+    async with open_user_mcp_session("test-token-123", asgi_app=object()):
+        pass
+
+    assert captured["url"] == configured_url
+    assert captured["base_url"] == "https://twiggy-genie.vercel.app"
+    assert captured["auth"] == "Bearer test-token-123"
+    assert captured["initialized"] is True
